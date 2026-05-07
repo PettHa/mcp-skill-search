@@ -18,7 +18,7 @@ import {
 const server = new Server(
   {
     name: 'mcp-skill-search',
-    version: '0.5.3',
+    version: '0.5.4',
   },
   {
     capabilities: {
