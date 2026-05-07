@@ -1,6 +1,6 @@
 {
   "name": "mcp-skill-search",
-  "version": "0.5.4",
+  "version": "0.6.0",
   "description": "Skill discovery via fuzzy/keyword search — ToolSearch for skills. Bundles /optimize-skill-context to free Claude Code's skill-description budget.",
   "main": "dist/index.js",
   "type": "module",
