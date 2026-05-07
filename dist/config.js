@@ -1,5 +1,6 @@
 import os from 'node:os';
 import path from 'node:path';
+import { execSync } from 'node:child_process';
 import fastGlob from 'fast-glob';
 /**
  * Resolve the list of root paths to walk for skill discovery.
@@ -27,12 +28,10 @@ export function getSkillPaths() {
     if (raw !== undefined && raw.trim() !== '') {
         const resolved = [];
         for (const entry of raw.split(path.delimiter).filter((p) => p.trim() !== '')) {
-            // Expand leading tilde before any further processing
             const expanded = entry.startsWith('~')
                 ? os.homedir() + entry.slice(1)
                 : entry;
             if (/[*?[{]/.test(expanded)) {
-                // Convert backslashes to forward slashes — fast-glob requires it on Windows
                 const pattern = expanded.replace(/\\/g, '/');
                 const matches = fastGlob.sync(pattern, { onlyDirectories: true, absolute: true });
                 for (const m of matches) {
@@ -54,5 +53,70 @@ export function getSkillPaths() {
 }
 function dedupe(paths) {
     return [...new Set(paths)];
+}
+/**
+ * Resolve the "current project" — the absolute path of the repo the user is
+ * working in. We use this to disambiguate skills with the same name across
+ * multiple repos: project-local skills win over cross-project ones at dedup
+ * time, and they get a +5 score boost in keyword search.
+ *
+ * Resolution order:
+ *  1. `git rev-parse --show-toplevel` from CWD (handles monorepos + sub-dirs)
+ *  2. CWD itself when not in a git repo
+ *  3. null if even CWD is unavailable (process detached)
+ *
+ * Cached for the lifetime of the process — git-root doesn't move.
+ */
+let currentProjectCache;
+export function getCurrentProject() {
+    if (currentProjectCache !== undefined)
+        return currentProjectCache;
+    try {
+        const out = execSync('git rev-parse --show-toplevel', {
+            cwd: process.cwd(),
+            encoding: 'utf-8',
+            stdio: ['ignore', 'pipe', 'ignore'],
+        }).trim();
+        currentProjectCache = path.resolve(out);
+        return currentProjectCache;
+    }
+    catch {
+        // Not in a git repo (or git not installed). Fall back to CWD.
+        try {
+            currentProjectCache = path.resolve(process.cwd());
+            return currentProjectCache;
+        }
+        catch {
+            currentProjectCache = null;
+            return null;
+        }
+    }
+}
+/** Test seam — clears the cache so tests can change CWD between runs. */
+export function _resetCurrentProjectCache() {
+    currentProjectCache = undefined;
+}
+/**
+ * Classify where a skill came from. Path-prefix-based; case-insensitive on
+ * Windows is handled by `path.relative` returning '..' for non-children.
+ */
+export function classifySkillSource(skillPath, currentProject) {
+    const home = os.homedir();
+    const userSkills = path.join(home, '.claude', 'skills');
+    const userPlugins = path.join(home, '.claude', 'plugins');
+    if (isUnder(skillPath, userPlugins))
+        return 'plugin';
+    if (isUnder(skillPath, userSkills))
+        return 'user';
+    if (currentProject !== null) {
+        const projectSkills = path.join(currentProject, '.claude', 'skills');
+        if (isUnder(skillPath, projectSkills))
+            return 'project';
+    }
+    return 'cross-project';
+}
+function isUnder(child, parent) {
+    const rel = path.relative(parent, child);
+    return rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel));
 }
 //# sourceMappingURL=config.js.map

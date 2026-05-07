@@ -100,8 +100,8 @@ describe('findSkills', () => {
     })
   })
 
-  describe('dedup', () => {
-    it('keeps first-found skill when names collide across paths', async () => {
+  describe('cross-repo name collisions', () => {
+    it('keeps both skills when same name appears in two paths (no name-dedup at this layer)', async () => {
       const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'mcp-skill-search-'))
       try {
         await fs.mkdir(path.join(tmpDir, 'auto-go'))
@@ -112,11 +112,25 @@ describe('findSkills', () => {
 
         process.env.SKILL_PATHS = `${tmpDir}${path.delimiter}${FIXTURES}`
         const result = await findSkills({ refresh: true })
-        const autoGo = result.skills.find((s) => s.name === 'auto-go')!
-        expect(autoGo).toBeDefined()
-        expect(autoGo.description).toBe('OVERRIDE from tmp')
+        const autoGoMatches = result.skills.filter((s) => s.name === 'auto-go')
+        // Both skills are returned — the consumer (scoring/querySelect) now
+        // decides which wins on collision, with project-source preferred.
+        expect(autoGoMatches.length).toBe(2)
+        const descriptions = autoGoMatches.map((s) => s.description)
+        expect(descriptions).toContain('OVERRIDE from tmp')
+        // The fixture's description is the other one — exact text not asserted,
+        // we just verify both skills survived discovery.
+        expect(descriptions.filter((d) => d !== 'OVERRIDE from tmp')).toHaveLength(1)
       } finally {
         await fs.rm(tmpDir, { recursive: true, force: true })
+      }
+    })
+
+    it('tags every skill with a source classification', async () => {
+      process.env.SKILL_PATHS = FIXTURES
+      const result = await findSkills({ refresh: true })
+      for (const skill of result.skills) {
+        expect(['project', 'user', 'plugin', 'cross-project']).toContain(skill.source)
       }
     })
   })

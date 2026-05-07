@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { findSkills } from '../discovery/findSkills.js'
+import { getCurrentProject } from '../config.js'
 import { scoreSkills } from '../search/scoring.js'
 import { querySelect } from '../search/querySelect.js'
 import type { SearchResult, ToolOutput } from '../discovery/types.js'
@@ -34,7 +35,7 @@ export type SkillSearchInput = z.infer<typeof skillSearchInputSchema>
 export const skillSearchTool = {
   name: 'skill_search',
   description:
-    'Search SKILL.md files by query and return matching skills. Use this when you need to find a Claude Code skill that may not be visible in the active skill list (e.g., when descriptions have been truncated to fit the prompt budget).\n\nThree query forms:\n- "select:auto-go,ship-to-prod" — direct selection by exact skill name (comma-separated)\n- "hetzner deploy" — keyword search, ranked by relevance\n- "+browser playwright" — "+browser" is required, "playwright" is a ranking term\n\nReturns matches as { name, description, path, score }. The description is the full frontmatter description, never truncated.',
+    'Search SKILL.md files by query and return matching skills. Use this when you need to find a Claude Code skill that may not be visible in the active skill list (e.g., when descriptions have been truncated to fit the prompt budget).\n\nThree query forms:\n- "select:auto-go,ship-to-prod" — direct selection by exact skill name (comma-separated)\n- "hetzner deploy" — keyword search, ranked by relevance\n- "+browser playwright" — "+browser" is required, "playwright" is a ranking term\n\nReturns matches as { name, description, path, score, source } and the current_project root. `source` is one of project | user | plugin | cross-project — project-source skills win at name-collision time and get a +5 score boost. Same-named skills from another source surface only when their raw match quality matches the winner\'s. The description is the full frontmatter description, never truncated.',
   inputSchema: {
     type: 'object',
     properties: {
@@ -90,6 +91,7 @@ export async function handleSkillSearch(input: SkillSearchInput): Promise<ToolOu
     matches,
     query,
     total_skills: skills.length,
+    current_project: getCurrentProject(),
   }
   if (matches.length === 0 && errored_paths.length > 0) {
     output.pending_paths = errored_paths

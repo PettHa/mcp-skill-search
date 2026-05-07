@@ -1,6 +1,6 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { getSkillPaths } from '../config.js';
+import { getSkillPaths, getCurrentProject, classifySkillSource } from '../config.js';
 import { parseFrontmatter } from './parseFrontmatter.js';
 /** Hard cap on a single SKILL.md size — prevents memory exhaustion on a crafted file. */
 const MAX_SKILL_SIZE_BYTES = 512 * 1024;
@@ -42,7 +42,7 @@ export async function findSkills(opts) {
     }
     cache = null;
     const rootPaths = getSkillPaths();
-    const seenNames = new Set();
+    const currentProject = getCurrentProject();
     const skills = [];
     const errored_paths = [];
     await Promise.all(rootPaths.map(async (rootPath) => {
@@ -105,32 +105,26 @@ export async function findSkills(opts) {
                 name: fields.name,
                 description: fields.description,
                 path: filePath,
+                source: classifySkillSource(filePath, currentProject),
                 ...(fields.whenToUse !== undefined && { whenToUse: fields.whenToUse }),
                 ...(fields.triggers !== undefined && { triggers: fields.triggers }),
             };
             skills.push(skill);
         }
     }));
-    // Deduplicate by name: walk rootPaths in order so the first-found (lowest
-    // index in rootPaths) wins. Because the Promise.all above runs paths in
-    // parallel the `skills` array is not guaranteed to be in rootPath order, so
-    // we sort by rootPath index before deduping.
-    const rootIndex = (skillPath) => {
-        for (let i = 0; i < rootPaths.length; i++) {
-            if (skillPath.startsWith(rootPaths[i]))
-                return i;
-        }
-        return rootPaths.length; // unknown path goes last
-    };
-    skills.sort((a, b) => rootIndex(a.path) - rootIndex(b.path));
-    const deduped = [];
+    // Path-dedup only: a SKILL.md walked through two different roots (e.g.
+    // overlapping globs) shouldn't appear twice. Name-collisions across repos
+    // are handled by consumers (scoring.ts and querySelect.ts) which apply the
+    // project-wins policy with source-aware tie-tolerance.
+    const seenPaths = new Set();
+    const pathDeduped = [];
     for (const skill of skills) {
-        if (!seenNames.has(skill.name)) {
-            seenNames.add(skill.name);
-            deduped.push(skill);
+        if (!seenPaths.has(skill.path)) {
+            seenPaths.add(skill.path);
+            pathDeduped.push(skill);
         }
     }
-    const result = { skills: deduped, errored_paths };
+    const result = { skills: pathDeduped, errored_paths };
     cache = result;
     return result;
 }

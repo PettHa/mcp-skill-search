@@ -1,3 +1,4 @@
+import type { SkillSource } from './discovery/types.js';
 /**
  * Resolve the list of root paths to walk for skill discovery.
  *
@@ -20,3 +21,11 @@
  * the downstream consumer (findSkills) is responsible for skipping missing dirs.
  */
 export declare function getSkillPaths(): string[];
+export declare function getCurrentProject(): string | null;
+/** Test seam — clears the cache so tests can change CWD between runs. */
+export declare function _resetCurrentProjectCache(): void;
+/**
+ * Classify where a skill came from. Path-prefix-based; case-insensitive on
+ * Windows is handled by `path.relative` returning '..' for non-children.
+ */
+export declare function classifySkillSource(skillPath: string, currentProject: string | null): SkillSource;

@@ -1,7 +1,7 @@
 import fs from 'node:fs/promises'
 import type { Dirent } from 'node:fs'
 import path from 'node:path'
-import { getSkillPaths } from '../config.js'
+import { getSkillPaths, getCurrentProject, classifySkillSource } from '../config.js'
 import { parseFrontmatter } from './parseFrontmatter.js'
 import type { Skill } from './types.js'
 
@@ -56,7 +56,7 @@ export async function findSkills(opts?: { refresh?: boolean }): Promise<FindSkil
   cache = null
 
   const rootPaths = getSkillPaths()
-  const seenNames = new Set<string>()
+  const currentProject = getCurrentProject()
   const skills: Skill[] = []
   const errored_paths: string[] = []
 
@@ -129,6 +129,7 @@ export async function findSkills(opts?: { refresh?: boolean }): Promise<FindSkil
           name: fields.name,
           description: fields.description,
           path: filePath,
+          source: classifySkillSource(filePath, currentProject),
           ...(fields.whenToUse !== undefined && { whenToUse: fields.whenToUse }),
           ...(fields.triggers !== undefined && { triggers: fields.triggers }),
         }
@@ -138,28 +139,20 @@ export async function findSkills(opts?: { refresh?: boolean }): Promise<FindSkil
     }),
   )
 
-  // Deduplicate by name: walk rootPaths in order so the first-found (lowest
-  // index in rootPaths) wins. Because the Promise.all above runs paths in
-  // parallel the `skills` array is not guaranteed to be in rootPath order, so
-  // we sort by rootPath index before deduping.
-  const rootIndex = (skillPath: string): number => {
-    for (let i = 0; i < rootPaths.length; i++) {
-      if (skillPath.startsWith(rootPaths[i])) return i
-    }
-    return rootPaths.length // unknown path goes last
-  }
-
-  skills.sort((a, b) => rootIndex(a.path) - rootIndex(b.path))
-
-  const deduped: Skill[] = []
+  // Path-dedup only: a SKILL.md walked through two different roots (e.g.
+  // overlapping globs) shouldn't appear twice. Name-collisions across repos
+  // are handled by consumers (scoring.ts and querySelect.ts) which apply the
+  // project-wins policy with source-aware tie-tolerance.
+  const seenPaths = new Set<string>()
+  const pathDeduped: Skill[] = []
   for (const skill of skills) {
-    if (!seenNames.has(skill.name)) {
-      seenNames.add(skill.name)
-      deduped.push(skill)
+    if (!seenPaths.has(skill.path)) {
+      seenPaths.add(skill.path)
+      pathDeduped.push(skill)
     }
   }
 
-  const result: FindSkillsResult = { skills: deduped, errored_paths }
+  const result: FindSkillsResult = { skills: pathDeduped, errored_paths }
   cache = result
   return result
 }
