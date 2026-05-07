@@ -8,7 +8,7 @@ import { skillSearchTool, skillSearchInputSchema, handleSkillSearch, } from './t
 // ---------------------------------------------------------------------------
 const server = new Server({
     name: 'mcp-skill-search',
-    version: '0.1.0',
+    version: '0.3.0',
 }, {
     capabilities: {
         tools: {},
@@ -66,6 +66,9 @@ async function main() {
     const transport = new StdioServerTransport();
     await server.connect(transport);
     console.error('[mcp-skill-search] ready (stdio)');
+    if (!Number(process.env.SLASH_COMMAND_TOOL_CHAR_BUDGET)) {
+        console.error('[mcp-skill-search] tip: run /optimize-skill-context to free skill-description budget (sets SLASH_COMMAND_TOOL_CHAR_BUDGET=1)');
+    }
 }
 main().catch((err) => {
     console.error('[mcp-skill-search] fatal:', err);
