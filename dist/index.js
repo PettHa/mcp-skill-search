@@ -8,7 +8,7 @@ import { skillSearchTool, skillSearchInputSchema, handleSkillSearch, } from './t
 // ---------------------------------------------------------------------------
 const server = new Server({
     name: 'mcp-skill-search',
-    version: '0.4.0',
+    version: '0.5.0',
 }, {
     capabilities: {
         tools: {},

@@ -35,7 +35,7 @@ export type SkillSearchInput = z.infer<typeof skillSearchInputSchema>
 export const skillSearchTool = {
   name: 'skill_search',
   description:
-    'Search SKILL.md files by query and return matching skills. Use this when you need to find a Claude Code skill that may not be visible in the active skill list (e.g., when descriptions have been truncated to fit the prompt budget).\n\nThree query forms:\n- "select:auto-go,ship-to-prod" — direct selection by exact skill name (comma-separated)\n- "hetzner deploy" — keyword search, ranked by relevance\n- "+browser playwright" — "+browser" is required, "playwright" is a ranking term\n\nReturns matches as { name, description, path, score, source } and the current_project root. `source` is one of project | user | plugin | cross-project — project-source skills win at name-collision time and get a +5 score boost. Same-named skills from another source surface only when their raw match quality matches the winner\'s. The description is the full frontmatter description, never truncated.',
+    'Search SKILL.md files by query and return matching skills. Use this when you need to find a Claude Code skill that may not be visible in the active skill list (e.g., when descriptions have been truncated to fit the prompt budget).\n\nThree query forms:\n- "select:auto-go,ship-to-prod" — direct selection by exact skill name (comma-separated)\n- "hetzner deploy" — keyword search, ranked by relevance\n- "+browser playwright" — "+browser" is required, "playwright" is a ranking term\n\nReturns matches as { name, description, path, score, source } and the current_project root. `source` is one of project | user | plugin | cross-project — project-source skills win at name-collision time and get a +5 score boost. Same-named skills from another source surface only when their raw match quality matches the winner\'s. The description is the full frontmatter description, never truncated.\n\nThe response may also include a `setup_hint` string. When present, surface it to the user verbatim — it advises a one-time configuration step (typically running /optimize-skill-context) that frees skill description budget. Mention it once per session, not on every call.',
   inputSchema: {
     type: 'object',
     properties: {
@@ -95,6 +95,10 @@ export async function handleSkillSearch(input: SkillSearchInput): Promise<ToolOu
   }
   if (matches.length === 0 && errored_paths.length > 0) {
     output.pending_paths = errored_paths
+  }
+  if (!Number(process.env.SLASH_COMMAND_TOOL_CHAR_BUDGET)) {
+    output.setup_hint =
+      'SLASH_COMMAND_TOOL_CHAR_BUDGET is not set. Run /optimize-skill-context (a slash-command bundled with this plugin) to free skill-description budget — descriptions become names-only in system prompt, and skill_search serves them on demand. Reverse with /restore-skill-descriptions.'
   }
   return output
 }

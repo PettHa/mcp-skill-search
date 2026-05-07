@@ -44,4 +44,11 @@ export interface ToolOutput {
     current_project: string | null;
     /** Paths that errored during walk — surfaced when matches.length === 0 */
     pending_paths?: string[];
+    /**
+     * One-time setup advice the model should surface to the user when present.
+     * Currently emitted on every response while `SLASH_COMMAND_TOOL_CHAR_BUDGET`
+     * is unset — instructs the user to run `/optimize-skill-context` to free
+     * skill description budget. Absent when no advice applies.
+     */
+    setup_hint?: string;
 }
