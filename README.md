@@ -26,18 +26,38 @@ setx SLASH_COMMAND_TOOL_CHAR_BUDGET 1
 
 **In other MCP hosts** (Claude Desktop, OpenAI Agents SDK, Gemini Code Assist): no native skill-loading exists. `skill_search` is the only way to surface skills. Point `SKILL_PATHS` at your skill directories and the tool finds them.
 
-## Install — Claude Code (marketplace, recommended)
+## Install — Claude Code
+
+### Option A: CLI (recommended when available)
+
+In a terminal (not the VSCode extension), run `claude` to enter Claude Code, then:
 
 ```
 /plugin marketplace add PettHa/mcp-skill-search
 /plugin install mcp-skill-search@mcp-skill-search
 ```
 
-After install, run `/mcp` to confirm `skill-search` is registered with `alwaysLoad: true`. Then run `/optimize-skill-context` once to free your description budget (optional but recommended). Restart Claude Code.
+### Option B: VSCode extension users (`/plugin` not available)
+
+The VSCode extension does not yet expose `/plugin`. Run the installer script instead — it does exactly what the CLI command does (clone into the plugin cache, register in `installed_plugins.json`, enable in `settings.json`):
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/PettHa/mcp-skill-search/main/scripts/install-vscode.mjs | node
+```
+
+Or PowerShell:
+
+```powershell
+iwr https://raw.githubusercontent.com/PettHa/mcp-skill-search/main/scripts/install-vscode.mjs -OutFile $env:TEMP\install.mjs; node $env:TEMP\install.mjs
+```
+
+### After install (any path)
+
+1. Fully restart Claude Code (close all VSCode windows + system tray; relaunch from Start Menu — "Reload Window" is **not** sufficient on Windows).
+2. Run `/mcp` to confirm `skill-search` is registered with `alwaysLoad: true`.
+3. Run `/optimize-skill-context` once to free your description budget (optional but recommended; see the Windows `setx` note inside the skill).
 
 > The plugin bundles two skills: `optimize-skill-context` (one-time setup) and `restore-skill-descriptions` (reverse). It auto-registers an MCP server pointed at the bundled `dist/index.js`. Default skill paths: `~/.claude/skills`, `<cwd>/.claude/skills`, `~/.claude/plugins`.
-
-> **Note:** The `/plugin` command currently runs in the Claude Code CLI (`claude` in your terminal). VSCode extension support is being rolled out. If `/plugin` says "isn't available in this environment", launch Claude Code in a terminal once for the install — afterwards the plugin loads automatically in any client.
 
 ## Install — Claude Desktop (manual)
 
