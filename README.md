@@ -1,5 +1,9 @@
 # mcp-skill-search
 
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
+[![Tests](https://img.shields.io/badge/tests-95%20passing-brightgreen)](https://github.com/PettHa/mcp-skill-search/actions)
+[![Claude Code Plugin](https://img.shields.io/badge/Claude%20Code-Plugin-blue)](https://code.claude.com/docs/en/discover-plugins)
+
 ToolSearch for skills. An MCP server that searches your `SKILL.md` files by keyword, exact name, or required-term filter — so the model can fetch a skill description on demand instead of paying its system-prompt cost on every turn.
 
 ## When this helps you
@@ -28,16 +32,22 @@ setx SLASH_COMMAND_TOOL_CHAR_BUDGET 1
 
 ## Install — Claude Code
 
-### Option A: CLI (recommended when available)
+> Pending listing in the [official Anthropic marketplace](https://github.com/anthropics/claude-plugins-official). Once approved, install with:
+> ```
+> /plugin install mcp-skill-search@claude-plugins-official
+> ```
+> In the meantime, use one of the two paths below — both are fully functional.
 
-In a terminal (not the VSCode extension), run `claude` to enter Claude Code, then:
+### Option A: Self-hosted marketplace (CLI users)
+
+In a terminal, run `claude` to enter Claude Code, then:
 
 ```
 /plugin marketplace add PettHa/mcp-skill-search
 /plugin install mcp-skill-search@mcp-skill-search
 ```
 
-### Option B: VSCode extension users (`/plugin` not available)
+### Option B: VSCode extension users (`/plugin` not yet exposed)
 
 The VSCode extension does not yet expose `/plugin`. Run the installer script instead — it does exactly what the CLI command does (clone into the plugin cache, register in `installed_plugins.json`, enable in `settings.json`):
 
