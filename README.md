@@ -1,95 +1,101 @@
 # mcp-skill-search
 
-Fuzzy/keyword search over Claude Code SKILL.md files, exposed as an MCP tool.
+ToolSearch for skills. An MCP server that searches your `SKILL.md` files by keyword, exact name, or required-term filter — so the model can fetch a skill description on demand instead of paying its system-prompt cost on every turn.
 
-## What it does
+## When this helps you
 
-Skills accumulate. Once you have 30+ SKILL.md files in `~/.claude/skills/`, the
-descriptions alone consume thousands of prefix tokens — and Claude Code's
-`SkillTool` already truncates them silently when over its 1% char budget.
-There is no recovery path: once a description is dropped, Claude can't see it
-again.
-
-This server gives Claude (or any MCP-capable host) a `skill_search` tool to
-fetch the right skill description on demand. Same shape as `ToolSearch`, but
-for skills.
-
-## Status
-
-Pre-release. Local development only. Not published to npm.
-
-## Install — Claude Code plugin
+**In Claude Code specifically:** Claude Code already loads skill descriptions into the system prompt automatically (up to ~1% of the context window before falling back to names-only). With under 50 small skills you may not feel the cost. With 100+ skills, or descriptions over 200 chars each, it adds up. To force `names_only` mode and free that budget — while keeping `skill_search` as your description-on-demand fallback — set:
 
 ```bash
-git clone <this repo> ~/.claude/plugins/mcp-skill-search
-cd ~/.claude/plugins/mcp-skill-search
-npm install && npm run build
+# macOS / Linux
+export SLASH_COMMAND_TOOL_CHAR_BUDGET=1
 ```
 
-Then restart Claude Code. The `skill_search` tool will be available from
-turn 1 (via `_meta['anthropic/alwaysLoad']: true`).
+```powershell
+# Windows (PowerShell, persistent)
+setx SLASH_COMMAND_TOOL_CHAR_BUDGET 1
+```
 
-## Install — raw MCP, any host
+Slash-commands (`/skill-name`) keep working; descriptions are fetched via `skill_search` when the model needs them. Reverse by unsetting the variable.
+
+**In other MCP hosts** (Claude Desktop, OpenAI Agents SDK, Gemini Code Assist): no native skill-loading exists. `skill_search` is the only way to surface skills. Point `SKILL_PATHS` at your skill directories and the tool finds them.
+
+## Install — Claude Code (marketplace, recommended)
+
+```
+/plugin install PettHa/mcp-skill-search
+```
+
+After install, run `/mcp` to confirm `skill-search` is registered with `alwaysLoad: true`. Restart Claude Code if needed.
+
+> The plugin auto-registers an MCP server pointed at the bundled `dist/index.js`. Default skill paths: `~/.claude/skills`, `<cwd>/.claude/skills`, `~/.claude/plugins`.
+
+## Install — Claude Desktop (manual)
+
+Add to `claude_desktop_config.json`:
 
 ```json
 {
   "mcpServers": {
     "skill-search": {
       "command": "node",
-      "args": ["/absolute/path/to/mcp-skill-search/dist/index.js"]
+      "args": ["/absolute/path/to/mcp-skill-search/dist/index.js"],
+      "env": {
+        "SKILL_PATHS": "~/.claude/skills"
+      }
     }
   }
 }
 ```
 
-Compatible with Claude Desktop, OpenAI Agents SDK, Gemini Code Assist — any
-host that speaks MCP.
+Replace `/absolute/path/to/...` with your cloned repo path.
 
-## Tool surface
+## Install — OpenAI Agents SDK / Gemini Code Assist
 
-```ts
-skill_search({ query: string, max_results?: number })
+Both support MCP via configuration — point them at the same `node dist/index.js` command with `SKILL_PATHS` env. Untested by us; PRs welcome.
+
+## Configure skill paths
+
+`SKILL_PATHS` accepts colon-separated (Unix) or semicolon-separated (Windows) paths. Globs are supported:
+
+```bash
+SKILL_PATHS="~/Documents/GitHub/*/.claude/skills:~/.claude/skills"
 ```
 
-Three query forms:
+This expands at startup to every matching directory. Glob characters: `*`, `?`, `[`, `{`. Tilde is expanded to the home directory. Defaults (used when `SKILL_PATHS` is unset): `~/.claude/skills`, `<cwd>/.claude/skills`, `~/.claude/plugins`.
 
-- `select:auto-go,ship-to-prod` — direct selection by name
-- `hetzner deploy` — keyword search, ranked
-- `+browser playwright` — `browser` is required, `playwright` ranks the rest
+## Tool: `skill_search`
 
-Output: `{ matches: [{name, description, path, score}], query, total_skills }`
+| Query form     | Example                          | Behavior                                                  |
+| -------------- | -------------------------------- | --------------------------------------------------------- |
+| Keyword        | `hetzner deploy`                 | Ranks all skills by score; returns top N                  |
+| Required-term  | `+browser playwright`            | Skills MUST match `browser` somewhere; ranked by `playwright` |
+| Direct lookup  | `select:auto-go,ship-to-prod`    | Returns those exact skills, score 0                       |
 
-## Where it looks
+Returns: `{ matches: [{ name, description, path, score }], query, total_skills }`. Description is the full frontmatter description, never truncated.
 
-By default, walks:
+## How scoring works
 
-- `~/.claude/skills/`
-- `<cwd>/.claude/skills/`
-- `~/.claude/plugins/*/skills/`
+Ported 1:1 from Claude Code's internal `ToolSearch` algorithm (v2.1.x). Weights: exact-name-part match = 10, name-part substring = 5, full-name substring = 3, `whenToUse` word match = 4, `description` word match = 2. Required-term filter runs first; only skills passing it are scored. See [src/search/scoring.ts](https://github.com/PettHa/mcp-skill-search/blob/main/src/search/scoring.ts).
 
-Override with the `SKILL_PATHS` env var (separator: `:` on Unix, `;` on
-Windows).
+## Frontmatter contract
 
-## Scoring
+Required: `name`, `description`. Optional: `whenToUse`, `triggers`. Embedded colons and quotes in unquoted prose-style descriptions are tolerated via a recovery pass (matches Claude Code's permissive parsing). Malformed YAML still throws — see `tests/parseFrontmatter.test.ts` for examples.
 
-Ported from Claude Code v2.1.88 `ToolSearchTool.ts:259-302`. Weights:
+## Development
 
-| Match condition | Score |
-|---|---|
-| Term is exact part of skill name (kebab-split) | 10 |
-| Term is substring of a name part | 5 |
-| Full skill name contains term (only if score still 0) | 3 |
-| Term matches `whenToUse` (word boundary) | 4 |
-| Term matches `description` (word boundary) | 2 |
+```bash
+git clone https://github.com/PettHa/mcp-skill-search
+cd mcp-skill-search
+npm install      # `prepare` script auto-runs `npm run build`
+npm test         # Vitest, 80+ tests
+npm run dev      # rebuild on change
+```
 
-`+required` terms pre-filter — only skills matching every required term get
-scored. `select:` short-circuits to direct lookup.
+## Provenance
 
-## Why this exists
+The scoring algorithm is a 1:1 port of Claude Code's `ToolSearchTool.searchToolsWithKeywords` (v2.1.88). The names-only env var (`SLASH_COMMAND_TOOL_CHAR_BUDGET`) is from `SkillTool/prompt.ts:31` — undocumented, may change in future Claude Code versions. License: MIT.
 
-`ToolSearch` handles the deferral problem for MCP tools. Skills face the same
-problem and are missing the same solution. This fills the gap.
+## Status
 
-## License
-
-MIT
+Private/local repo as of writing. Public release pending.

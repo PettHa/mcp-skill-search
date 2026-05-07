@@ -1,5 +1,6 @@
 import os from 'node:os'
 import path from 'node:path'
+import fastGlob from 'fast-glob'
 
 /**
  * Resolve the list of root paths to walk for skill discovery.
@@ -7,6 +8,12 @@ import path from 'node:path'
  * When the `SKILL_PATHS` environment variable is set and non-empty it is used
  * exclusively (split on the platform delimiter so both `:` on Unix and `;` on
  * Windows are handled without hard-coding either character).
+ *
+ * Each entry in SKILL_PATHS may contain glob characters (`*`, `?`, `[`, `{`).
+ * Leading `~` is expanded to the home directory before globbing. Glob patterns
+ * that match no directories are silently skipped. Literal (non-glob) entries
+ * behave as before — they are resolved to absolute paths without existence
+ * checks.
  *
  * Otherwise the three default locations are returned:
  *  - ~/.claude/skills/      — user-global skills
@@ -20,10 +27,25 @@ export function getSkillPaths(): string[] {
   const raw = process.env.SKILL_PATHS
 
   if (raw !== undefined && raw.trim() !== '') {
-    const resolved = raw
-      .split(path.delimiter)
-      .filter((p) => p.trim() !== '')
-      .map((p) => path.resolve(p))
+    const resolved: string[] = []
+
+    for (const entry of raw.split(path.delimiter).filter((p) => p.trim() !== '')) {
+      // Expand leading tilde before any further processing
+      const expanded = entry.startsWith('~')
+        ? os.homedir() + entry.slice(1)
+        : entry
+
+      if (/[*?[{]/.test(expanded)) {
+        // Convert backslashes to forward slashes — fast-glob requires it on Windows
+        const pattern = expanded.replace(/\\/g, '/')
+        const matches = fastGlob.sync(pattern, { onlyDirectories: true, absolute: true })
+        for (const m of matches) {
+          resolved.push(path.resolve(m))
+        }
+      } else {
+        resolved.push(path.resolve(expanded))
+      }
+    }
 
     return dedupe(resolved)
   }

@@ -1,12 +1,10 @@
 {
   "name": "mcp-skill-search",
-  "version": "0.1.0",
-  "description": "Skill discovery via fuzzy/keyword search — ToolSearch for skills.",
+  "version": "0.2.0",
+  "description": "Skill discovery via fuzzy/keyword search — ToolSearch for skills. Pair with SLASH_COMMAND_TOOL_CHAR_BUDGET=1 in Claude Code to fully reclaim skill-description budget while keeping slash-commands and on-demand fetch.",
   "author": "PettHa",
   "license": "MIT",
-  "keywords": [
-    "skill-discovery",
-    "tool-search",
-    "mcp"
-  ]
+  "homepage": "https://github.com/PettHa/mcp-skill-search",
+  "repository": "https://github.com/PettHa/mcp-skill-search",
+  "keywords": ["mcp", "skill", "search", "claude-code", "tool-search"]
 }
