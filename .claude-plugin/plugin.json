@@ -1,0 +1,12 @@
+{
+  "name": "mcp-skill-search",
+  "version": "0.1.0",
+  "description": "Skill discovery via fuzzy/keyword search — ToolSearch for skills.",
+  "author": "PettHa",
+  "license": "MIT",
+  "keywords": [
+    "skill-discovery",
+    "tool-search",
+    "mcp"
+  ]
+}
