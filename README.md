@@ -78,11 +78,20 @@ This expands at startup to every matching directory. Glob characters: `*`, `?`, 
 | Required-term  | `+browser playwright`            | Skills MUST match `browser` somewhere; ranked by `playwright` |
 | Direct lookup  | `select:auto-go,ship-to-prod`    | Returns those exact skills, score 0                       |
 
-Returns: `{ matches: [{ name, description, path, score }], query, total_skills }`. Description is the full frontmatter description, never truncated.
+Returns: `{ matches: [{ name, description, path, score, source }], query, total_skills, current_project }`. Description is the full frontmatter description, never truncated. `source` is one of `project | user | plugin | cross-project`. `current_project` is the absolute path to the active git-root (or CWD if not in a git repo).
 
 ## How scoring works
 
 Ported 1:1 from Claude Code's internal `ToolSearch` algorithm (v2.1.x). Weights: exact-name-part match = 10, name-part substring = 5, full-name substring = 3, `whenToUse` word match = 4, `description` word match = 2. Required-term filter runs first; only skills passing it are scored. See [src/search/scoring.ts](https://github.com/PettHa/mcp-skill-search/blob/main/src/search/scoring.ts).
+
+## Repo-aware behavior
+
+When the same skill name exists in multiple repos (e.g. you have a `start-server` skill in both GAIN-MSP and GAIN-LANDING), the tool resolves the conflict using two signals:
+
+1. **Project boost**: skills under the current git-root's `.claude/skills/` get a `+5` score boost. They almost always rank above same-named cross-project skills.
+2. **Tie-tolerant dedup**: when a same-named cross-project skill matches the keyword query as well as the project version (raw match quality, ignoring boost), it surfaces alongside with its `source` field marked. You see "the skill from your repo *and* its cousin from another repo, in case you meant the other one."
+
+Same logic applies to `select:` lookups — project version comes first; non-project siblings are appended.
 
 ## Frontmatter contract
 

@@ -1,4 +1,6 @@
 import type { Skill, SearchResult } from '../discovery/types.js';
+/** Score boost applied to skills sourced from the current project. */
+export declare const PROJECT_SOURCE_BOOST = 5;
 /**
  * Keyword-based search over skill names and descriptions.
  *

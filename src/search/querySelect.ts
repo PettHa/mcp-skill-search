@@ -25,27 +25,53 @@ export function querySelect(query: string, skills: Skill[]): SelectResult {
     .map(s => s.trim())
     .filter(Boolean)
 
-  // Step 2: lookup by name (case-insensitive)
+  // Step 2: lookup by name (case-insensitive). When multiple skills share a
+  // name across repos, project-source wins; ties from other sources are also
+  // surfaced so the caller knows the same name exists elsewhere.
   const found: SearchResult[] = []
   const missing: string[] = []
   const foundNames = new Set<string>()
 
+  const sourcePriority: Record<string, number> = {
+    project: 4,
+    user: 3,
+    plugin: 2,
+    'cross-project': 1,
+  }
+
   for (const requestedName of requested) {
-    const skill = skills.find(
+    const candidates = skills.filter(
       s => s.name.toLowerCase() === requestedName.toLowerCase(),
     )
-    if (skill) {
-      if (!foundNames.has(skill.name)) {
-        foundNames.add(skill.name)
+    if (candidates.length === 0) {
+      missing.push(requestedName)
+      continue
+    }
+
+    const sorted = [...candidates].sort(
+      (a, b) => (sourcePriority[b.source] ?? 0) - (sourcePriority[a.source] ?? 0),
+    )
+    const winner = sorted[0]!
+    if (foundNames.has(winner.name)) continue
+    foundNames.add(winner.name)
+
+    found.push({
+      name: winner.name,
+      description: winner.description,
+      path: winner.path,
+      source: winner.source,
+      score: 0,
+    })
+    for (const other of sorted.slice(1)) {
+      if (other.source !== winner.source) {
         found.push({
-          name: skill.name,
-          description: skill.description,
-          path: skill.path,
-          score: 0, // not scored — direct selection
+          name: other.name,
+          description: other.description,
+          path: other.path,
+          source: other.source,
+          score: 0,
         })
       }
-    } else {
-      missing.push(requestedName)
     }
   }
 

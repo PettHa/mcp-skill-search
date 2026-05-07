@@ -1,6 +1,9 @@
 import { parseSkillName } from './parseSkillName.js'
 import type { Skill, SearchResult } from '../discovery/types.js'
 
+/** Score boost applied to skills sourced from the current project. */
+export const PROJECT_SOURCE_BOOST = 5
+
 function escapeRegExp(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 }
@@ -52,17 +55,21 @@ export function scoreSkills(
   const queryLower = query.toLowerCase().trim()
 
   // Step 2: bare-name fast path (source lines 199–204)
-  // If any skill matches the query exactly by name, return it immediately.
-  const exactMatch = skills.find(s => s.name.toLowerCase() === queryLower)
-  if (exactMatch) {
-    return [
-      {
-        name: exactMatch.name,
-        description: exactMatch.description,
-        path: exactMatch.path,
-        score: 0,
-      },
-    ]
+  // If any skill matches the query exactly by name, return it (project-source
+  // wins on collision; ties from other sources still surface so the caller
+  // sees that the same name exists elsewhere).
+  const exactCandidates = skills.filter(s => s.name.toLowerCase() === queryLower)
+  if (exactCandidates.length > 0) {
+    const sorted = [...exactCandidates].sort(sourcePriorityDesc)
+    const winner = sorted[0]!
+    const ties = sorted.slice(1).filter(s => s.source !== winner.source)
+    return [winner, ...ties].map(s => ({
+      name: s.name,
+      description: s.description,
+      path: s.path,
+      score: 0,
+      source: s.source,
+    }))
   }
 
   // Step 3: tokenize
@@ -113,61 +120,105 @@ export function scoreSkills(
   }
 
   // Step 7: score (source lines 259–302)
-  // Full-name fallback (source line 278) is inside the per-term loop and fires
-  // only when score is still 0 at that iteration — faithful to the source.
-  const scored: SearchResult[] = candidateSkills.map(skill => {
+  // Each candidate also carries a `rawScore` (no boost) so dedup-with-ties
+  // can use the boost-stripped quality to decide whether a same-named skill
+  // from another source is a comparable match worth surfacing.
+  type ScoredSkill = SearchResult & { rawScore: number }
+
+  const scored: ScoredSkill[] = candidateSkills.map(skill => {
     const parsed = parseSkillName(skill.name)
     const descNormalized = (skill.description || '').toLowerCase()
     const whenToUseNormalized = (skill.whenToUse || '').toLowerCase()
     const triggersNormalized = (skill.triggers || '').toLowerCase()
 
-    let score = 0
+    let rawScore = 0
     for (const term of allScoringTerms) {
       const pattern = termPatterns.get(term)!
 
-      // Exact part match (highest weight for name tokens)
       if (parsed.parts.includes(term)) {
-        score += 10
+        rawScore += 10
       } else if (parsed.parts.some(part => part.includes(term))) {
-        // Substring of a name part
-        score += 5
+        rawScore += 5
       }
 
-      // Full-name fallback — only when no match has landed yet (source line 278)
-      if (parsed.full.includes(term) && score === 0) {
-        score += 3
+      if (parsed.full.includes(term) && rawScore === 0) {
+        rawScore += 3
       }
 
-      // whenToUse match — curated capability phrase, higher signal than description
       if (whenToUseNormalized && pattern.test(whenToUseNormalized)) {
-        score += 4
+        rawScore += 4
       }
 
-      // Description word-boundary match
       if (pattern.test(descNormalized)) {
-        score += 2
+        rawScore += 2
       }
 
-      // Triggers word-boundary match (skills have this; tools don't)
       if (triggersNormalized && pattern.test(triggersNormalized)) {
-        score += 2
+        rawScore += 2
       }
     }
+
+    const score = rawScore + (skill.source === 'project' ? PROJECT_SOURCE_BOOST : 0)
 
     return {
       name: skill.name,
       description: skill.description,
       path: skill.path,
+      source: skill.source,
       score,
+      rawScore,
     }
   })
 
-  // Step 8: filter zero-score, sort descending by score then ascending by name, cap
-  return scored
-    .filter(r => r.score > 0)
+  // Step 8a: filter zero-score, sort by score then name
+  const sorted = scored
+    .filter(r => r.rawScore > 0)
     .sort((a, b) => {
       if (b.score !== a.score) return b.score - a.score
-      return a.name.localeCompare(b.name) // alphabetical tie-break (deterministic)
+      return a.name.localeCompare(b.name)
     })
-    .slice(0, maxResults)
+
+  // Step 8b: source-aware dedup with tie-tolerance.
+  // Within each name-group, the highest-scored entry wins (project usually
+  // does, thanks to PROJECT_SOURCE_BOOST). Other-source entries are also kept
+  // when their *raw* match quality is comparable to the winner's — meaning
+  // the cross-project version was at least as keyword-relevant despite losing
+  // on boost. They surface with their distinct `source` so the caller can
+  // distinguish them.
+  const byName = new Map<string, ScoredSkill[]>()
+  for (const r of sorted) {
+    const list = byName.get(r.name) ?? []
+    list.push(r)
+    byName.set(r.name, list)
+  }
+
+  const surviving: ScoredSkill[] = []
+  for (const group of byName.values()) {
+    const winner = group[0]!
+    surviving.push(winner)
+    for (const other of group.slice(1)) {
+      if (other.source !== winner.source && other.rawScore >= winner.rawScore) {
+        surviving.push(other)
+      }
+    }
+  }
+
+  // Re-sort surviving (winners + ties may now be intermixed) and cap.
+  surviving.sort((a, b) => {
+    if (b.score !== a.score) return b.score - a.score
+    return a.name.localeCompare(b.name)
+  })
+
+  return surviving.slice(0, maxResults).map(({ rawScore: _r, ...rest }) => rest)
+}
+
+/** Sort comparator: project > user > plugin > cross-project (descending priority). */
+function sourcePriorityDesc(a: Skill, b: Skill): number {
+  const order: Record<string, number> = {
+    project: 4,
+    user: 3,
+    plugin: 2,
+    'cross-project': 1,
+  }
+  return (order[b.source] ?? 0) - (order[a.source] ?? 0)
 }
