@@ -21,6 +21,20 @@ function frame(message: object): string {
   return JSON.stringify(message) + '\n'
 }
 
+/**
+ * Find the JSON content block in a tools/call response.
+ * The server may prepend a [ACTION REQUIRED] notice block before the JSON
+ * when SLASH_COMMAND_TOOL_CHAR_BUDGET is unset; the JSON is always the
+ * trailing block (last text block whose content starts with `{`).
+ */
+function jsonBlock(content: Array<{ type: string; text: string }>): string {
+  for (let i = content.length - 1; i >= 0; i--) {
+    const t = content[i]?.text ?? ''
+    if (t.trimStart().startsWith('{')) return t
+  }
+  throw new Error('no JSON block found in tools/call response')
+}
+
 function readResponse(child: ChildProcessWithoutNullStreams): Promise<unknown> {
   return new Promise((resolve, reject) => {
     let buffer = ''
@@ -117,7 +131,7 @@ describeFn('integration: stdio MCP server', () => {
     }))
     const response = await readResponse(child) as any
     expect(response.id).toBe(3)
-    const text = response.result.content[0].text
+    const text = jsonBlock(response.result.content)
     const parsed = JSON.parse(text)
     expect(parsed.matches).toHaveLength(1)
     expect(parsed.matches[0].name).toBe('auto-go')
@@ -137,7 +151,7 @@ describeFn('integration: stdio MCP server', () => {
       },
     }))
     const response = await readResponse(child) as any
-    const parsed = JSON.parse(response.result.content[0].text)
+    const parsed = JSON.parse(jsonBlock(response.result.content))
     expect(parsed.matches.length).toBeGreaterThan(0)
     // ship-to-prod has triggers including "deploy" and description with "deploy"
     expect(parsed.matches.some((m: any) => m.name === 'ship-to-prod')).toBe(true)
@@ -154,7 +168,7 @@ describeFn('integration: stdio MCP server', () => {
       },
     }))
     const response = await readResponse(child) as any
-    const parsed = JSON.parse(response.result.content[0].text)
+    const parsed = JSON.parse(jsonBlock(response.result.content))
     expect(parsed.matches).toEqual([])
   })
 
