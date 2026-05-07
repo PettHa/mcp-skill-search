@@ -29,12 +29,15 @@ setx SLASH_COMMAND_TOOL_CHAR_BUDGET 1
 ## Install — Claude Code (marketplace, recommended)
 
 ```
-/plugin install PettHa/mcp-skill-search
+/plugin marketplace add PettHa/mcp-skill-search
+/plugin install mcp-skill-search@mcp-skill-search
 ```
 
 After install, run `/mcp` to confirm `skill-search` is registered with `alwaysLoad: true`. Then run `/optimize-skill-context` once to free your description budget (optional but recommended). Restart Claude Code.
 
 > The plugin bundles two skills: `optimize-skill-context` (one-time setup) and `restore-skill-descriptions` (reverse). It auto-registers an MCP server pointed at the bundled `dist/index.js`. Default skill paths: `~/.claude/skills`, `<cwd>/.claude/skills`, `~/.claude/plugins`.
+
+> **Note:** The `/plugin` command currently runs in the Claude Code CLI (`claude` in your terminal). VSCode extension support is being rolled out. If `/plugin` says "isn't available in this environment", launch Claude Code in a terminal once for the install — afterwards the plugin loads automatically in any client.
 
 ## Install — Claude Desktop (manual)
 
