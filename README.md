@@ -4,7 +4,15 @@ ToolSearch for skills. An MCP server that searches your `SKILL.md` files by keyw
 
 ## When this helps you
 
-**In Claude Code specifically:** Claude Code already loads skill descriptions into the system prompt automatically (up to ~1% of the context window before falling back to names-only). With under 50 small skills you may not feel the cost. With 100+ skills, or descriptions over 200 chars each, it adds up. To force `names_only` mode and free that budget — while keeping `skill_search` as your description-on-demand fallback — set:
+**In Claude Code specifically:** Claude Code already loads skill descriptions into the system prompt automatically (up to ~1% of the context window before falling back to names-only). With under 50 small skills you may not feel the cost. With 100+ skills, or descriptions over 200 chars each, it adds up. To force `names_only` mode and free that budget — while keeping `skill_search` as your description-on-demand fallback — run the bundled setup skill:
+
+```
+/optimize-skill-context
+```
+
+The skill detects your platform and runs the appropriate command (`setx` on Windows; appends to `~/.zshrc`/`~/.bashrc` on macOS/Linux) — with your confirmation. Restart Claude Code afterward. Reverse with `/restore-skill-descriptions`.
+
+Slash-commands (`/skill-name`) keep working; descriptions are fetched via `skill_search` when the model needs them. If you'd rather set the env var manually:
 
 ```bash
 # macOS / Linux
@@ -12,11 +20,9 @@ export SLASH_COMMAND_TOOL_CHAR_BUDGET=1
 ```
 
 ```powershell
-# Windows (PowerShell, persistent)
+# Windows (persistent)
 setx SLASH_COMMAND_TOOL_CHAR_BUDGET 1
 ```
-
-Slash-commands (`/skill-name`) keep working; descriptions are fetched via `skill_search` when the model needs them. Reverse by unsetting the variable.
 
 **In other MCP hosts** (Claude Desktop, OpenAI Agents SDK, Gemini Code Assist): no native skill-loading exists. `skill_search` is the only way to surface skills. Point `SKILL_PATHS` at your skill directories and the tool finds them.
 
@@ -26,9 +32,9 @@ Slash-commands (`/skill-name`) keep working; descriptions are fetched via `skill
 /plugin install PettHa/mcp-skill-search
 ```
 
-After install, run `/mcp` to confirm `skill-search` is registered with `alwaysLoad: true`. Restart Claude Code if needed.
+After install, run `/mcp` to confirm `skill-search` is registered with `alwaysLoad: true`. Then run `/optimize-skill-context` once to free your description budget (optional but recommended). Restart Claude Code.
 
-> The plugin auto-registers an MCP server pointed at the bundled `dist/index.js`. Default skill paths: `~/.claude/skills`, `<cwd>/.claude/skills`, `~/.claude/plugins`.
+> The plugin bundles two skills: `optimize-skill-context` (one-time setup) and `restore-skill-descriptions` (reverse). It auto-registers an MCP server pointed at the bundled `dist/index.js`. Default skill paths: `~/.claude/skills`, `<cwd>/.claude/skills`, `~/.claude/plugins`.
 
 ## Install — Claude Desktop (manual)
 
